@@ -145,6 +145,12 @@ func newRouter(client *Client) *http.ServeMux {
 	mux.HandleFunc("GET /api/services", handleServices(client))
 	mux.HandleFunc("GET /api/nodes", handleNodes(client))
 	mux.HandleFunc("GET /api/events", handleEvents(client))
+	mux.HandleFunc("GET /api/configmaps", handleConfigMaps(client))
+	mux.HandleFunc("GET /api/secrets", handleSecrets(client))
+	mux.HandleFunc("GET /api/secrets/{namespace}/{name}", handleSecret(client))
+	mux.HandleFunc("GET /api/ingresses", handleIngresses(client))
+	mux.HandleFunc("GET /api/statefulsets", handleStatefulSets(client))
+	mux.HandleFunc("GET /api/daemonsets", handleDaemonSets(client))
 
 	return mux
 }
@@ -348,6 +354,100 @@ func handleEvents(client *Client) http.HandlerFunc {
 		}
 
 		writeJSON(writer, http.StatusOK, out)
+	}
+}
+
+func handleConfigMaps(client *Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		items, err := client.ListConfigMaps(r.Context(), r.URL.Query().Get(paramNamespace))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out := make([]ConfigMap, 0, len(items))
+		for _, item := range items {
+			out = append(out, transformConfigMap(item))
+		}
+		writeJSON(w, http.StatusOK, out)
+	}
+}
+
+func handleSecrets(client *Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		items, err := client.ListSecrets(r.Context(), r.URL.Query().Get(paramNamespace))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out := make([]Secret, 0, len(items))
+		for _, item := range items {
+			out = append(out, transformSecret(item))
+		}
+		writeJSON(w, http.StatusOK, out)
+	}
+}
+
+func handleSecret(client *Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		item, err := client.GetSecret(r.Context(), r.PathValue(paramNamespace), r.PathValue(paramName))
+		if err != nil {
+			if isNotFound(err) {
+				writeJSONError(w, http.StatusNotFound, "Secret not found")
+				return
+			}
+			writeError(w, err)
+			return
+		}
+		values := make(map[string]string, len(item.Data))
+		for key, value := range item.Data {
+			values[key] = string(value)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"name": item.Name, "namespace": item.Namespace, "values": values})
+	}
+}
+
+func handleIngresses(client *Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		items, err := client.ListIngresses(r.Context(), r.URL.Query().Get(paramNamespace))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out := make([]Ingress, 0, len(items))
+		for _, item := range items {
+			out = append(out, transformIngress(item))
+		}
+		writeJSON(w, http.StatusOK, out)
+	}
+}
+
+func handleStatefulSets(client *Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		items, err := client.ListStatefulSets(r.Context(), r.URL.Query().Get(paramNamespace))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out := make([]StatefulSet, 0, len(items))
+		for _, item := range items {
+			out = append(out, transformStatefulSet(item))
+		}
+		writeJSON(w, http.StatusOK, out)
+	}
+}
+
+func handleDaemonSets(client *Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		items, err := client.ListDaemonSets(r.Context(), r.URL.Query().Get(paramNamespace))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out := make([]DaemonSet, 0, len(items))
+		for _, item := range items {
+			out = append(out, transformDaemonSet(item))
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
 }
 
